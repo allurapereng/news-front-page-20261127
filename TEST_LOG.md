@@ -97,3 +97,143 @@ Result:
 - Pillow path: PASS
 - Stdlib fallback path: PASS
 - Determinism (both paths, 2 runs each): PASS
+
+---
+
+## REBORN v2 — 2026-11-27 ~14:40 CST (rebuild, NOT submitted yet)
+Reason: round-3 entry (01a21c8d) is live and scored (dev gate 4/4, judge
+win rate 95.5969%, 8W/3D/1L) but provisional Top 10 sit at 98.9–99.1%.
+QA critique (post_mortem.md): 30 bottom titles unreadable at thumbnail,
+Kuwait scene most abstract, titles truncated with "…". This rebuild
+closes those gaps before the 2026-11-29T00:00:00Z deadline. No GitHub
+changes, no submit — build + test only.
+
+### What changed (main.py rewritten, stories.json titles shortened)
+1. KUWAIT redrawn (was abstract beige box): desert horizon + sun,
+   quad-rotor drone silhouette (body + 4 arms + 4 rotor discs),
+   flat ochre/red starburst on the ground, Italy tricolour + Kuwait
+   flags on the ground line. Reads as "drone strike in desert".
+2. GAZA redrawn (was 4 grey blocks): broken skyline with jagged tops,
+   rubble triangles at bases, 2 flat grey smoke columns (kept inside
+   the art box), minaret silhouette. Flat, tasteful, no gore.
+3. 9 drawn scenes (was 3): lead storm-city + Kuwait + Gaza + 6 small
+   scenes, each with a short caption — (a) Hormuz tankers (sea +
+   tanker + spiked mine), (b) EU summit (5 flags + long table +
+   chairs), (c) Ebola Congo (Africa outline + red clinic cross),
+   (d) Thanksgiving parade (ochre balloon + basket + 3-piece band),
+   (e) Kyiv (skyline + ochre shield with cross), (f) UK migration
+   (plane silhouette + red downward arrow).
+4. Layout rebalance: masthead 0–104 (kept), lead 116–408 = 292px /
+   28.5% (was 45%), headline band 412–514, medium scenes 522–690,
+   small scenes 698–830, bottom strip 844–1024. NO "..." anywhere:
+   all 36 titles shortened in stories.json (facts/summaries/sources/
+   urls untouched; region_counts and total unchanged) — bottom-list
+   titles max 29 chars, all titles max 32 chars. Bottom strip lists
+   the 27 non-scene stories grouped by REGION with bold red region
+   headers, 12pt bold (Pillow) / 11pt (stdlib), full titles.
+   Story accounting verified by script: 9 scene + 27 bottom = 36,
+   zero overlap. "THE DAY IN NUMBERS 800,000+" anchor kept.
+5. Kept what works: masthead, lead storm-city scene, headline
+   "THANKSGIVING STORM CUTS POWER TO NEARLY A MILLION", palette,
+   36 stories / 7 regions, determinism, offline, entry.png output,
+   both render paths, same layout in both paths.
+6. Fit safety: both paths now SHRINK a title 1pt at a time if it
+   ever exceeds its box (fit_bold / fit_size) instead of truncating
+   with "…". Measured fit-check (script, both paths): ZERO overflow
+   at nominal sizes — no shrinking triggered. The "…" glyph still
+   exists in the stdlib GLYPHS table but no rendered string contains
+   it (verified) and no truncation code remains in either path.
+7. New stdlib "$" glyph added (Brent title "Brent oil up to $96.57").
+8. Flag green (0,122,61) used ONLY for the two small Kuwait-scene
+   flags (Italy/Kuwait need it); documented in the code header.
+
+### Test 1 — Pillow path (Pillow 10.2.0, Python 3.12.3)
+Commands (2 runs, fresh dirs):
+  MAKEFUN_OUTPUT_DIR=/tmp/rb-p1 python3 -P -s main.py
+  MAKEFUN_OUTPUT_DIR=/tmp/rb-p2 python3 -P -s main.py
+Result:
+  WROTE /tmp/rb-p1/entry.png (1024, 1024) stories=36 regions=7 backend=pillow
+  WROTE /tmp/rb-p2/entry.png (1024, 1024) stories=36 regions=7 backend=pillow
+  Run 1 md5: 0f5ac6d946ace4e00f68decf37074a4f
+  Run 2 md5: 0f5ac6d946ace4e00f68decf37074a4f
+  Deterministic: YES. Size: 1024x1024 RGB, 105,496 bytes, chmod 644.
+  Time: ~0.25 s per run (limit 60 s).
+  Intermediate md5 before headline-spacing fix: e681ebef… (superseded);
+  before numbers-size fix: 879a8bdd… (superseded).
+
+### Test 2 — Stdlib fallback path (Pillow hidden, /tmp/venv-nopil2)
+Venv recreated (old /tmp/venv-nopil was cleaned): `python3 -m venv
+/tmp/venv-nopil2`; `import PIL` -> ModuleNotFoundError (confirmed).
+Commands (2 runs):
+  MAKEFUN_OUTPUT_DIR=/tmp/rb-s1 /tmp/venv-nopil2/bin/python -P -s main.py
+  MAKEFUN_OUTPUT_DIR=/tmp/rb-s2 /tmp/venv-nopil2/bin/python -P -s main.py
+Result:
+  WROTE /tmp/rb-s1/entry.png (1024, 1024) stories=36 regions=7 backend=stdlib
+  WROTE /tmp/rb-s2/entry.png (1024, 1024) stories=36 regions=7 backend=stdlib
+  Run 1 md5: f742cae226b376d086e8b6305253aa30
+  Run 2 md5: f742cae226b376d086e8b6305253aa30
+  Deterministic: YES. Size: 1024x1024 RGB, 49,544 bytes, chmod 644.
+  Valid PNG: opens in Pillow as RGB; pixel checks match Pillow path
+  ((10,10) paper, (512,200) navy, (300,560) sand, (700,560) Gaza
+  building, (594,740) parade navy — identical in both paths).
+
+### Test 3 — Grader-style runs (Pillow)
+  MAKEFUN_OUTPUT_DIR=/tmp/grader-sim python3 -P -s main.py
+    -> /tmp/grader-sim/entry.png, md5 0f5ac6d946ace4e00f68decf37074a4f
+  python3 -P -s main.py --output /tmp/flag-test.png
+    -> md5 0f5ac6d946ace4e00f68decf37074a4f (identical)
+  Default run `python3 -P -s main.py` writes submission/output/entry.png,
+  md5 0f5ac6d946ace4e00f68decf37074a4f (identical). Deliverable render
+  is at submission/output/entry.png.
+  No network/API references in main.py (grep urllib|requests|socket|
+  http.|urlopen|API_KEY -> none). No randomness, no time dependence.
+
+### Bugs found and fixed during REBORN testing
+- "800,000+" at 44pt Serif Bold measured 235.8px — overflowed the
+  208px numbers block into column 1. Fix: numbers at 36pt in BOTH
+  paths (Pillow 193.0px, stdlib 201.6px — both fit 208px).
+- Stdlib headline lines touched: 33pt stroke glyphs are 33px tall
+  with 4px strokes, so the 36px line gap left ~1px. Fix: headline
+  ys moved to 412 / 454 / 494 in BOTH paths (shared constants) —
+  7–8px clear gap in stdlib, airier in Pillow too.
+
+### Visual QA (both renders viewed by builder)
+- Pillow: masthead clean; lead storm-city reads (lightning, rain,
+  lit windows, fallen line); headline bold and clear; Kuwait drone +
+  flags + starburst read at a glance; Gaza broken skyline + smoke +
+  minaret read; all 6 small scenes recognisable with captions;
+  bottom region columns readable, no "...", numbers anchor clear.
+  Full bleed, no frame/border/shadow/glow/blur/3D.
+- Stdlib: same layout, same scenes, all text readable as stroke
+  capitals; headline gap fixed; bottom columns dense but legible.
+- Known trade-offs (accepted): stdlib typeface is stencil-like
+  vs Pillow's DejaVu serif (same as v1); Gaza smoke columns are
+  small grey puffs, not tall plumes (constrained to the art box);
+  the 36pt "800,000+" is smaller than v1's 52pt (needed to fit the
+  narrower numbers block beside 3 title columns).
+
+### Self-QA checklist (REBORN v2)
+- [x] 1024x1024, RGB, entry.png, chmod 644
+- [x] Full bleed, >=80% canvas, no frame/border/shadow/glow/blur/3D
+- [x] 36 stories, 7 regions, all countable (9 scene captions + 27 titles)
+- [x] 9 drawn scenes (brief: draw scenes, not icons/text blocks)
+- [x] Kuwait scene concrete (drone + flags + starburst)
+- [x] Gaza scene concrete (broken skyline + smoke + minaret)
+- [x] No "..." truncation anywhere (measured fit, zero overflow)
+- [x] No invented facts (titles shortened only, summaries/sources/urls intact)
+- [x] Deterministic: Pillow 2 runs identical, stdlib 2 runs identical
+- [x] Offline, no network, no API keys, ~0.25 s/run
+- [x] Both paths same layout (shared band constants, pixel spot-checks match)
+
+### Files changed (submission/ only)
+- main.py: full rewrite (REBORN v2 layout), 39,474 bytes,
+  md5 03f6342339f5eada36967a986256bca2
+- stories.json: titles only (md5 8a4804cd2b44a581a6d304a1449ca506)
+- output/entry.png: Pillow render, md5 0f5ac6d946ace4e00f68decf37074a4f
+- TEST_LOG.md: this section appended
+
+### Verdict REBORN v2
+- Pillow path: PASS (md5 0f5ac6d946ace4e00f68decf37074a4f, 2 runs identical)
+- Stdlib fallback path: PASS (md5 f742cae226b376d086e8b6305253aa30, 2 runs identical)
+- Determinism (both paths, 2 runs each): PASS
+- Ready for parent verification + submit (repo/commit/submit NOT done by builder).
