@@ -22,7 +22,7 @@
     "OFFICIAL": 9,
     "REPORTED": 19
   },
-  "method": "browser.search news vertical, 27 Nov 2026, plus recon 09:25 UTC. Figures are as reported at the time; developing stories note what is still unclear. No invented dates, figures, names or quotes. v5 (27 Nov): six disputed-claim headlines rewritten into attribution form (M94); regions split 7->10 labels; per-story field (13) and claim-status label added; UN maritime-trade forecast dropped for a verified NFL Thanksgiving sport story in the tail (M92), total stays 36.",
+  "method": "browser.search news vertical, 27 Nov 2026, plus recon 09:25 UTC. Figures are as reported at the time; developing stories note what is still unclear. No invented dates, figures, names or quotes. v5 (27 Nov): six disputed-claim headlines rewritten into attribution form (M94); regions split 7->10 labels; per-story field (13) and claim-status label added; UN maritime-trade forecast dropped for a verified NFL Thanksgiving sport story in the tail (M92), total stays 36. v7 (27 Nov): v5 content rendered in the round-3 geometry (lead 45%, headline 38pt, 3 scenes, strip y852-1024, R3 210px strip cap). Strip label codes measured and dropped: at the R3 cap they raised Pillow strip truncations from 4/30 to 16/30 (R3 baseline 30/30); labels remain in the data and in scene attributions (Gaza headline AP form, Kuwait summary Reuters) that fit both render paths.",
   "region_counts": {
     "Africa": 4,
     "East Asia": 4,
