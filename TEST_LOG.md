@@ -237,3 +237,90 @@ Result:
 - Stdlib fallback path: PASS (md5 f742cae226b376d086e8b6305253aa30, 2 runs identical)
 - Determinism (both paths, 2 runs each): PASS
 - Ready for parent verification + submit (repo/commit/submit NOT done by builder).
+
+## REBORN v3 — HYBRID (lead besar ronde 3 + scene konkret ronde 4)
+Why: ronde 3 owner-view 95.60% (W/D/L 8/3/1, 12 matches) > ronde 4
+93.57% (7/1/4). Selisih dalam noise statistik, tapi pelajarannya jelas:
+grid 9 scene TIDAK mengalahkan layout lead besar. v3 mengembalikan lead
+besar + anchor besar ronde 3, dan mempertahankan scene konkret ronde 4
+dalam band yang lebih rapat — tanpa menambah scene baru, tanpa
+mengorbankan headline.
+
+### Layout v3 (1024px)
+- Masthead 0-112; lead art 116-472 + anchor band 472-528.
+  Lead block 116-528 = 412px = 40.2% canvas (v1 45%, v2 28.5%).
+- Headline 532-632 (33pt, 2 lines + sub-line), rule 632.
+- Medium scenes 642-762 (art 84px + caption 2 baris).
+- Small scenes 770-866 (art 64px + caption 2 baris).
+- Bottom strip 872-1024: 27 titles, 3 kolom, 11pt bold, leading 12px.
+- Anchor "800,000+" 48pt ochre di band navy gelap + "THE DAY IN
+  NUMBERS" 11pt + "WITHOUT POWER" 16pt + credit "PowerOutage.us
+  snapshot" 11pt rata kanan. 48pt dipilih karena 52pt terukur 278.8px
+  (Pillow serif-bold) akan menabrak label di x=296 (24+278.8=302.8);
+  48pt = 257.4px, lolos. Stdlib monospace 8x7x4.8 = 268.8px, lolos.
+- Kolom strip di-rebalance: (Africa 3 + Americas 4 + Oceania 2) = 12
+  baris, (Asia 6 + Europe 4) = 12, (Middle East 4 + World 4) = 10.
+  Maks 12 baris x 12px = 144px <= 152px strip. Tidak ada overflow.
+- Scene dipertahankan dari v2, hanya di-rescale: Kuwait (drone +
+  bendera + starburst), Gaza (skyline rusak + asap + menara), 6 kecil
+  (Hormuz, EU summit, Kongo, NYC parade, Kyiv, London).
+- stories.json TIDAK BERUBAH (md5 8a4804cd2b44a581a6d304a1449ca506) —
+  tidak ada judul yang perlu dipendekkan lagi dari v2.
+
+### Verification v3
+- Pillow path: 2 runs byte-identical, md5
+  a597b51b36c0d10229342a4eac485bde, 98,362 bytes, 1024x1024 RGB,
+  backend=pillow, stories=36 regions=7.
+- Stdlib path (PIL diblokir via /tmp/nopil): 2 runs byte-identical,
+  md5 b9514863dae38bd884b8ee32a7c84a2d, 48,976 bytes, 1024x1024 RGB,
+  backend=stdlib, stories=36 regions=7.
+- Akuntansi: 9 scene captions + 27 judul strip = 36 cerita, 7 region
+  (assert di bottom_stories: 27, lolos saat run).
+- 0 ellipsis di judul (36 judul, max 32 karakter).
+- Kedua gambar dilihat visual: Pillow bersih (lead besar terbaca,
+  anchor band tanpa tabrakan, headline kuat, 9 scene + caption
+  terbaca, strip 3 kolom rapi, tanpa "..."). Stdlib layout SAMA;
+  font stroke tipis, strip 12px leading vs tinggi glyph ~11px —
+  ketat tapi TIDAK tumpang tindih (dicek pada crop 2x).
+
+### Trade-off jujur (v3)
+- Medium art 168px -> 84px, small art 132px -> 64px. Kuwait/Gaza
+  masih terbaca di ukuran penuh, tapi di thumbnail scene kecil nyaris
+  jadi ikon; lead + headline yang memikul thumbnail. Ini harga yang
+  dibayar untuk mengembalikan lead 40.2%.
+- Anchor 48pt, bukan 52pt v1 — 52pt tidak muat di samping label
+  (lihat pengukuran di atas).
+- Judul strip 11pt (v2 12pt): judul terpanjang "• " + 30 karakter
+  terukur 204.5px @11pt vs lebar kolom 224px; @12pt = 223.1px,
+  terlalu mepet.
+- Stdlib strip leading 12px adalah minimum untuk glyph 11pt —
+  terbaca tapi rapat; Pillow adalah render utama.
+- Satu warna hijau (0,122,61) tetap HANYA untuk bendera Kuwait
+  (pengecualian terdokumentasi di header main.py).
+
+### Self-QA checklist (REBORN v3)
+- [x] 1024x1024, RGB, entry.png, chmod 644
+- [x] Full bleed, >=80% canvas, no frame/border/shadow/glow/blur/3D
+- [x] 36 stories, 7 regions, all countable (9 scene captions + 27 titles)
+- [x] 9 drawn scenes (brief: draw scenes, not icons/text blocks)
+- [x] Lead besar 40.2% + anchor 48pt (kekuatan ronde 3)
+- [x] Kuwait/Gaza + 6 scene kecil konkret ronde 4 dipertahankan
+- [x] No "..." truncation anywhere (measured fit, zero overflow)
+- [x] No invented facts (stories.json tidak berubah dari v2)
+- [x] Deterministic: Pillow 2 runs identical, stdlib 2 runs identical
+- [x] Offline, no network, no API keys, ~0.3 s/run
+- [x] Both paths same layout (shared band constants, visual check both)
+
+### Files changed (submission/ only)
+- main.py: v3 hybrid layout, 41,642 bytes,
+  md5 ad299ac898fbf791d3ceaa22a102936a
+- stories.json: UNCHANGED (md5 8a4804cd2b44a581a6d304a1449ca506)
+- entry.png (local copy, repo root): Pillow render v3,
+  md5 a597b51b36c0d10229342a4eac485bde
+- TEST_LOG.md: this section appended
+
+### Verdict REBORN v3
+- Pillow path: PASS (md5 a597b51b36c0d10229342a4eac485bde, 2 runs identical)
+- Stdlib fallback path: PASS (md5 b9514863dae38bd884b8ee32a7c84a2d, 2 runs identical)
+- Determinism (both paths, 2 runs each): PASS
+- Ready for parent verification + bundle + submit (repo/commit/submit NOT done by builder).
