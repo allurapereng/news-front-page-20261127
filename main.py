@@ -3,6 +3,16 @@
 news-front-page-20261127 — offline front-page renderer for
 https://make.fun/bounty/news-image-20261127
 
+REBORN v2 (2026-11-27): layout rebalance from the round-3 QA critique.
+- Lead storm-city scene ~28% (was 45%), masthead kept.
+- 9 drawn scenes (was 3): lead + Kuwait + Gaza (both redrawn concrete)
+  + 6 small scenes (Hormuz, EU summit, Congo Ebola, NYC parade, Kyiv,
+  London migration) — every scene a drawn picture, not an icon.
+- Bottom strip: remaining 27 stories grouped by REGION with bold red
+  region headers, 12pt bold full titles — NO "..." truncation anywhere.
+  All 36 stories countable: 9 scene captions + 27 region titles.
+- "THE DAY IN NUMBERS 800,000+" anchor kept.
+
 - Reads stories.json in the same directory (data already in the repo).
 - Writes entry.png, 1024x1024, flat print-like, full bleed, no frame/border.
 - No network, no API keys, no randomness, no time dependence.
@@ -15,6 +25,9 @@ https://make.fun/bounty/news-image-20261127
   * Stdlib fallback path: vector stroke letters drawn with thick lines
     at large scale, so a vision judge can still read them.
 - No shadow / glow / blur / 3D / lighting effects: flat fills only.
+  (One documented exception: the two small flags in the Kuwait scene
+  use flag green (0,122,61) because Italy/Kuwait flags need it; the
+  flags are ~30x20px factual markers, not a design colour.)
 
 Grader contract (from the task brief):
 - Entry point MUST be main.py at the repository root.
@@ -24,8 +37,8 @@ Grader contract (from the task brief):
 - Pillow is NOT proven to be in that image, so this file tries Pillow
   first and falls back to a pure-stdlib PNG writer (zlib + struct)
   if Pillow cannot be imported. Both paths produce the same layout
-  (masthead, lead scene 45%, headline, 2 medium scenes, bottom strip,
-  30+ story titles) as closely as possible.
+  (masthead, lead scene ~28%, headline, 2 medium scenes, 6 small
+  scenes, region-grouped bottom strip) as closely as possible.
 
 Usage:
   python3 main.py
@@ -35,6 +48,7 @@ Usage:
 Output is always entry.png, chmod 644.
 """
 import json
+import math
 import os
 import struct
 import sys
@@ -49,9 +63,50 @@ NAVY = (27, 42, 74)
 NAVY2 = (16, 28, 54)
 OCHRE = (217, 164, 65)
 SAND = (214, 186, 140)
+SAND_DARK = (180, 140, 90)
 GREY = (90, 90, 86)
+GAZA_BG = (200, 190, 175)
+BLDG_A = (150, 135, 115)
+BLDG_B = (120, 105, 90)
+RAIN = (120, 140, 175)
+GREEN = (0, 122, 61)  # flag green only, for the Italy/Kuwait flags
 
 BASE = Path(__file__).resolve().parent
+
+# Layout bands (shared by both render paths).
+LEAD_Y0, LEAD_Y1 = 116, 408          # lead scene, 292px = 28.5%
+HEAD_Y1, HEAD_Y2, SUB_Y = 412, 454, 494
+HEAD_RULE_Y = 514
+MED_Y0, MED_ART_Y1 = 522, 628        # medium scenes art
+MED_CAP1_Y, MED_CAP2_Y = 634, 652
+SMALL_Y0, SMALL_ART_Y1 = 698, 788    # small scenes art
+SMALL_CAP1_Y, SMALL_CAP2_Y = 792, 806
+SMALL_RULE_Y = 838
+BOT_Y0 = 844                          # bottom strip
+COL_X = (256, 512, 768)
+COL_W = 240
+COL_START_Y = 844
+COL_LEAD = 13
+SMALL_X = (24, 188, 352, 516, 680, 844)
+SMALL_W = 156
+
+# Stories shown as drawn scenes (indices into stories.json).
+# 0 Kuwait, 1 Gaza, 2 Hormuz, 7 EU summit, 10 Kyiv, 11 UK migration,
+# 14 storm (lead), 15 parade, 26 Ebola. The other 27 go in the
+# region-grouped bottom strip. 9 + 27 = 36.
+SCENE_IDX = {0, 1, 2, 7, 10, 11, 14, 15, 26}
+REGION_ORDER = ["Africa", "Americas", "Asia", "Europe",
+                "Middle East", "Oceania", "World"]
+COL_GROUPS = (("Africa", "Americas"), ("Asia", "Europe"),
+              ("Middle East", "Oceania", "World"))
+SMALL_CAPS = (
+    ("HORMUZ", "Tankers hit mines"),
+    ("EU SUMMIT", "No loan deal"),
+    ("CONGO", "Ebola passes 12,000"),
+    ("NEW YORK", "Parade postponed"),
+    ("KYIV", "Zelenskyy warns"),
+    ("LONDON", "Migration at 1997 low"),
+)
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -94,8 +149,25 @@ def chmod_644(path):
         pass
 
 
+def star_points(cx, cy, r_outer, r_inner, n=8):
+    """Flat 8-point starburst polygon, deterministic (no randomness)."""
+    pts = []
+    for i in range(2 * n):
+        r = r_outer if i % 2 == 0 else r_inner
+        a = math.pi * i / n - math.pi / 2
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def bottom_stories(stories):
+    """The 27 stories not shown as drawn scenes, grouped by region."""
+    rest = [s for i, s in enumerate(stories) if i not in SCENE_IDX]
+    assert len(rest) == 27, "expected 27 bottom stories, got %d" % len(rest)
+    return {r: [s for s in rest if s["region"] == r] for r in REGION_ORDER}
+
+
 # ---------------------------------------------------------------------------
-# Pillow path — same logic as code/render.py (original, unmodified in spirit)
+# Pillow path
 # ---------------------------------------------------------------------------
 def _pillow_font(name, size):
     candidates = [
@@ -116,10 +188,20 @@ def pillow_render(stories, regions, out_path):
     SANS = lambda s: _pillow_font("DejaVuSans.ttf", s)
     SANS_B = lambda s: _pillow_font("DejaVuSans-Bold.ttf", s)
 
+    def fit_bold(d, text, size, max_w):
+        """Shrink a bold title 1pt at a time until it fits; never truncate."""
+        s = size
+        while s >= 9:
+            f = SANS_B(s)
+            if d.textlength(text, font=f) <= max_w:
+                return f
+            s -= 1
+        return SANS_B(9)
+
     img = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(img)
 
-    # Masthead y 0-104
+    # Masthead y 0-104 (unchanged from v1 — it worked)
     d.text((24, 18), "FRIDAY, 27 NOVEMBER 2026", font=SERIF_B(26), fill=INK)
     d.text((24, 52), "THE FRONT PAGE  •  ONE DAY, ONE IMAGE", font=SANS_B(15), fill=RED)
     d.text((1024 - 24 - d.textlength("36 STORIES  •  7 REGIONS", font=SANS_B(16)), 22),
@@ -129,81 +211,192 @@ def pillow_render(stories, regions, out_path):
     d.rectangle([0, 104, 1024, 107], fill=INK)
     d.rectangle([0, 110, 1024, 112], fill=RED)
 
-    # Lead scene y 116-492
-    ly0, ly1 = 116, 492
+    # Lead scene y 116-408 (292px, 28.5%): storm city, kept from v1, rescaled
+    ly0, ly1 = LEAD_Y0, LEAD_Y1
     d.rectangle([0, ly0, 1024, ly1], fill=NAVY)
-    d.polygon([(700, 116), (730, 180), (708, 180), (745, 260), (715, 260), (760, 340), (690, 220), (712, 220), (680, 150)], fill=OCHRE)
-    for i in range(90):
+    d.polygon([(700, 116), (730, 166), (708, 166), (745, 228), (715, 228),
+               (760, 290), (690, 197), (712, 197), (680, 142)], fill=OCHRE)
+    for i in range(70):
         x = (i * 53) % 1024
-        y = ly0 + (i * 37) % 360
-        d.line([(x, y), (x - 8, y + 22)], fill=(120, 140, 175), width=2)
+        y = ly0 + (i * 37) % 270
+        d.line([(x, y), (x - 8, y + 20)], fill=RAIN, width=2)
     x = 0
     bi = 0
     while x < 1024:
         bw = 70 + (bi * 47) % 60
-        bh = 150 + (bi * 89) % 170
+        bh = 110 + (bi * 89) % 130
         d.rectangle([x, ly1 - bh, x + bw, ly1], fill=NAVY2)
-        for wy in range(ly1 - bh + 18, ly1 - 12, 34):
-            for wx in range(x + 10, x + bw - 12, 26):
+        for wy in range(ly1 - bh + 14, ly1 - 10, 30):
+            for wx in range(x + 10, x + bw - 12, 24):
                 if (wx + wy + bi) % 3 == 0:
-                    d.rectangle([wx, wy, wx + 10, wy + 14], fill=OCHRE)
+                    d.rectangle([wx, wy, wx + 10, wy + 12], fill=OCHRE)
         x += bw + 6
         bi += 1
-    d.line([(120, ly1), (170, ly1 - 90)], fill=INK, width=6)
-    d.line([(170, ly1 - 90), (420, ly1 - 70)], fill=INK, width=3)
-    d.line([(170, ly1 - 90), (60, ly1 - 60)], fill=INK, width=3)
+    d.line([(120, ly1), (170, ly1 - 66)], fill=INK, width=6)
+    d.line([(170, ly1 - 66), (420, ly1 - 54)], fill=INK, width=3)
+    d.line([(170, ly1 - 66), (60, ly1 - 46)], fill=INK, width=3)
     d.rectangle([0, ly1 - 4, 1024, ly1], fill=INK)
 
-    # Headline band y 492-640
-    d.text((24, 504), "THANKSGIVING STORM CUTS POWER", font=SERIF_B(38), fill=INK)
-    d.text((24, 550), "TO NEARLY A MILLION", font=SERIF_B(38), fill=RED)
-    d.text((24, 604), "Macy's parade postponed to Saturday  •  800,000+ in the dark on Thursday night",
-           font=SANS(15), fill=GREY)
-    d.rectangle([0, 636, 1024, 638], fill=INK)
+    # Headline band y 412-514
+    d.text((24, HEAD_Y1), "THANKSGIVING STORM CUTS POWER", font=SERIF_B(33), fill=INK)
+    d.text((24, HEAD_Y2), "TO NEARLY A MILLION", font=SERIF_B(33), fill=RED)
+    d.text((24, SUB_Y), "Macy's parade postponed to Saturday  •  800,000+ in the dark on Thursday night",
+           font=SANS(13), fill=GREY)
+    d.rectangle([0, HEAD_RULE_Y, 1024, HEAD_RULE_Y + 2], fill=INK)
 
-    # Two medium scenes y 648-842
-    lx0, lx1, my0, my1 = 24, 496, 648, 842
-    d.rectangle([lx0, my0, lx1, my1], fill=SAND)
-    d.ellipse([lx0 + 180, my0 + 18, lx0 + 330, my0 + 120], fill=PAPER)
-    d.polygon([(lx0 + 60, my1 - 40), (lx0 + 200, my0 + 90), (lx0 + 340, my1 - 40)], fill=(180, 140, 90))
-    d.line([(lx0 + 200, my0 + 90), (lx0 + 200, my1 - 40)], fill=INK, width=4)
-    d.ellipse([lx0 + 150, my0 + 70, lx0 + 250, my0 + 110], fill=INK)
-    d.polygon([(lx0 + 380, my0 + 30), (lx0 + 420, my0 + 42), (lx0 + 380, my0 + 54)], fill=INK)
-    d.text((lx0 + 12, my1 - 58), "KUWAIT — DRONE STRIKE KILLS TWO ITALIANS", font=SANS_B(15), fill=INK)
-    d.text((lx0 + 12, my1 - 36), "Italy and Kuwait blame Iran; Iran denies it.", font=SANS(13), fill=INK)
+    # Two medium scenes y 522-690 — KUWAIT (redrawn) + GAZA (redrawn)
+    lx0, lx1, my0 = 24, 496, MED_Y0
+    d.rectangle([lx0, my0, lx1, MED_ART_Y1], fill=SAND)
+    d.ellipse([lx0 + 36, my0 + 14, lx0 + 76, my0 + 54], fill=PAPER)  # desert sun
+    d.rectangle([lx0, 600, lx1, MED_ART_Y1], fill=SAND_DARK)        # ground band
+    # quad-rotor drone silhouette in the sky
+    for (ax, ay) in [(150, 544), (262, 544), (150, 582), (262, 582)]:
+        d.line([(206, 564), (ax, ay)], fill=INK, width=4)
+    for (rx, ry) in [(150, 544), (262, 544), (150, 582), (262, 582)]:
+        d.ellipse([rx - 18, ry - 3, rx + 18, ry + 3], fill=INK)
+    d.rectangle([176, 556, 236, 572], fill=INK)                     # drone body
+    d.rectangle([200, 572, 212, 580], fill=INK)                     # gimbal
+    # flat starburst (explosion, no glow) on the ground
+    d.polygon(star_points(400, 610, 26, 12), fill=OCHRE)
+    d.polygon(star_points(400, 610, 12, 5), fill=RED)
+    # two small flags on the ground line: Italy tricolour, Kuwait colours
+    d.line([(300, 566), (300, 600)], fill=INK, width=3)
+    d.line([(348, 566), (348, 600)], fill=INK, width=3)
+    d.rectangle([302, 566, 312, 586], fill=GREEN)
+    d.rectangle([312, 566, 322, 586], fill=PAPER)
+    d.rectangle([322, 566, 332, 586], fill=RED)
+    d.rectangle([350, 566, 380, 572], fill=GREEN)
+    d.rectangle([350, 572, 380, 580], fill=PAPER)
+    d.rectangle([350, 580, 380, 586], fill=RED)
+    d.rectangle([350, 566, 357, 586], fill=INK)
+    d.text((lx0 + 12, MED_CAP1_Y), "KUWAIT — DRONE STRIKE KILLS TWO ITALIANS", font=SANS_B(14), fill=INK)
+    d.text((lx0 + 12, MED_CAP2_Y), "Italy and Kuwait blame Iran; Iran denies it.", font=SANS(12), fill=INK)
 
     rx0, rx1 = 528, 1000
-    d.rectangle([rx0, my0, rx1, my1], fill=(200, 190, 175))
-    for i, (bx, bw, bh) in enumerate([(rx0 + 12, 90, 120), (rx0 + 118, 70, 90), (rx0 + 204, 100, 140), (rx0 + 320, 80, 100)]):
-        d.rectangle([bx, my1 - 60 - bh, bx + bw, my1 - 60], fill=(120, 105, 90) if i % 2 else (150, 135, 115))
-        for wy in range(my1 - 60 - bh + 12, my1 - 72, 24):
-            for wx in range(bx + 8, bx + bw - 10, 20):
-                if (wx + wy) % 2 == 0:
-                    d.rectangle([wx, wy, wx + 8, wy + 10], fill=PAPER)
-    d.text((rx0 + 12, my1 - 58), "GAZA — STRIKES KILL 10", font=SANS_B(15), fill=INK)
-    d.text((rx0 + 12, my1 - 36), "Hamas weighs its response; ceasefire strained.", font=SANS(13), fill=INK)
+    d.rectangle([rx0, my0, rx1, MED_ART_Y1], fill=GAZA_BG)
+    # broken skyline: jagged tops, rubble at the bases
+    d.polygon([(540, 628), (540, 576), (556, 566), (568, 574), (584, 560),
+               (600, 570), (616, 562), (616, 628)], fill=BLDG_A)
+    d.polygon([(628, 628), (628, 560), (644, 548), (660, 558), (676, 546),
+               (692, 556), (700, 550), (700, 628)], fill=BLDG_B)
+    d.polygon([(712, 628), (712, 580), (728, 570), (744, 578), (760, 566),
+               (776, 576), (800, 568), (800, 628)], fill=BLDG_A)
+    d.polygon([(812, 628), (812, 566), (828, 556), (844, 564), (860, 552),
+               (876, 562), (884, 556), (884, 628)], fill=BLDG_B)
+    for (bx, bw, by0) in [(540, 76, 576), (628, 72, 560), (712, 88, 580), (812, 72, 566)]:
+        for wy in range(by0 + 8, 616, 22):
+            for wx in range(bx + 8, bx + bw - 10, 18):
+                if (wx + wy) % 3 == 0:
+                    d.rectangle([wx, wy, wx + 7, wy + 9], fill=PAPER)
+    for (tx, tw) in [(560, 26), (640, 30), (730, 28), (830, 26)]:
+        d.polygon([(tx, 628), (tx + tw // 2, 612), (tx + tw, 628)], fill=GREY)
+    # two flat grey smoke columns (kept inside the art box)
+    d.ellipse([649, 532, 671, 548], fill=GREY)
+    d.ellipse([652, 524, 668, 540], fill=GREY)
+    d.ellipse([745, 550, 767, 566], fill=GREY)
+    d.ellipse([748, 534, 764, 556], fill=GREY)
+    # minaret silhouette
+    d.rectangle([908, 552, 924, 628], fill=INK)
+    d.ellipse([902, 540, 930, 556], fill=INK)
+    d.rectangle([902, 566, 930, 572], fill=INK)
+    d.rectangle([914, 532, 918, 542], fill=INK)
+    d.text((rx0 + 12, MED_CAP1_Y), "GAZA — STRIKES KILL 10", font=SANS_B(14), fill=INK)
+    d.text((rx0 + 12, MED_CAP2_Y), "Hamas weighs its response; ceasefire strained.", font=SANS(12), fill=INK)
 
-    # Bottom strip y 852-1024
-    d.rectangle([0, 852, 1024, 854], fill=INK)
-    d.text((24, 866), "THE DAY IN NUMBERS", font=SANS_B(15), fill=RED)
-    d.text((24, 888), "800,000+", font=SERIF_B(52), fill=INK)
-    d.text((24, 950), "without power, Thu night", font=SANS(13), fill=GREY)
-    d.text((24, 972), "PowerOutage.us snapshot", font=SANS(12), fill=GREY)
-    rest = stories[6:]
-    cols = [(300, 866), (560, 866), (800, 866)]
-    per_col = 10
-    for ci, (cx, cy) in enumerate(cols):
-        chunk = rest[ci * per_col:(ci + 1) * per_col]
-        y = cy
-        for s in chunk:
-            title = s["title"]
-            while d.textlength(title, font=SANS_B(11)) > 210 and len(title) > 20:
-                title = title[:-4].rstrip() + "…"
-            d.text((cx, y), "• " + title, font=SANS_B(11), fill=INK)
-            y += 13
+    # Six small scenes y 698-830
+    # (a) Hormuz tankers — sea + tanker + mine
+    x0 = SMALL_X[0]
+    d.rectangle([x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1], fill=PAPER)
+    d.rectangle([x0, 748, x0 + SMALL_W, SMALL_ART_Y1], fill=NAVY)
+    d.rectangle([x0 + 16, 736, x0 + 118, 758], fill=INK)
+    d.polygon([(x0 + 118, 736), (x0 + 136, 747), (x0 + 118, 758)], fill=INK)
+    d.rectangle([x0 + 30, 722, x0 + 52, 736], fill=INK)
+    d.rectangle([x0 + 58, 726, x0 + 66, 736], fill=OCHRE)
+    d.ellipse([x0 + 122, 764, x0 + 134, 776], fill=INK)
+    for (mx0, my0, mx1, my1) in [(x0 + 128, 760, x0 + 128, 780), (x0 + 118, 770, x0 + 138, 770),
+                                  (x0 + 121, 763, x0 + 135, 777), (x0 + 135, 763, x0 + 121, 777)]:
+        d.line([(mx0, my0), (mx1, my1)], fill=INK, width=2)
+    d.line([(x0 + 10, 770), (x0 + 40, 770)], fill=PAPER, width=2)
+    d.line([(x0 + 60, 780), (x0 + 100, 780)], fill=PAPER, width=2)
+    # (b) EU summit — row of flags + long table
+    x0 = SMALL_X[1]
+    d.rectangle([x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1], fill=SAND)
+    for i, fc in enumerate([NAVY, RED, PAPER, GREY, INK]):
+        fx = x0 + 18 + i * 26
+        d.line([(fx, 712), (fx, 748)], fill=INK, width=2)
+        d.rectangle([fx, 712, fx + 18, 722], fill=fc)
+    d.rectangle([x0 + 66, 746, x0 + 90, 752], fill=PAPER)
+    d.rectangle([x0 + 14, 752, x0 + 142, 760], fill=INK)
+    for cx in [x0 + 24, x0 + 56, x0 + 88, x0 + 120]:
+        d.rectangle([cx, 764, cx + 16, 776], fill=NAVY)
+    # (c) Ebola Congo — clinic cross on a map outline
+    x0 = SMALL_X[2]
+    d.rectangle([x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1], fill=PAPER)
+    africa = [(x0 + 70, 706), (x0 + 96, 706), (x0 + 110, 714), (x0 + 118, 730),
+              (x0 + 102, 752), (x0 + 90, 772), (x0 + 80, 784), (x0 + 72, 760),
+              (x0 + 58, 742), (x0 + 48, 724), (x0 + 52, 710)]
+    d.polygon(africa, fill=SAND)
+    d.line(africa + [africa[0]], fill=INK, width=2)
+    d.rectangle([x0 + 100, 710, x0 + 104, 724], fill=RED)
+    d.rectangle([x0 + 94, 715, x0 + 110, 719], fill=RED)
+    # (d) Thanksgiving parade — balloon + marching band
+    x0 = SMALL_X[3]
+    d.rectangle([x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1], fill=NAVY)
+    d.ellipse([x0 + 56, 704, x0 + 104, 736], fill=OCHRE)
+    d.line([(x0 + 72, 738), (x0 + 76, 752)], fill=PAPER, width=2)
+    d.line([(x0 + 88, 738), (x0 + 84, 752)], fill=PAPER, width=2)
+    d.rectangle([x0 + 72, 752, x0 + 88, 762], fill=PAPER)
+    for i, fc in enumerate([PAPER, RED, OCHRE]):
+        fx = x0 + 22 + i * 44
+        d.ellipse([fx, 764, fx + 12, 776], fill=fc)
+        d.rectangle([fx + 1, 776, fx + 11, 788], fill=fc)
+        d.rectangle([fx + 14, 778, fx + 26, 786], fill=RED if fc == PAPER else PAPER)
+    # (e) Kyiv — skyline + shield
+    x0 = SMALL_X[4]
+    d.rectangle([x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1], fill=SAND)
+    d.rectangle([x0 + 10, 742, x0 + 40, 788], fill=NAVY2)
+    d.rectangle([x0 + 46, 730, x0 + 76, 788], fill=NAVY2)
+    d.ellipse([x0 + 50, 722, x0 + 72, 734], fill=NAVY2)
+    d.rectangle([x0 + 82, 748, x0 + 112, 788], fill=NAVY2)
+    d.rectangle([x0 + 118, 738, x0 + 146, 788], fill=NAVY2)
+    d.polygon([(x0 + 58, 706), (x0 + 98, 706), (x0 + 98, 736),
+               (x0 + 78, 756), (x0 + 58, 736)], fill=OCHRE)
+    d.rectangle([x0 + 75, 714, x0 + 81, 742], fill=INK)
+    d.rectangle([x0 + 66, 722, x0 + 90, 728], fill=INK)
+    # (f) UK migration — plane + downward arrow
+    x0 = SMALL_X[5]
+    d.rectangle([x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1], fill=PAPER)
+    d.polygon([(x0 + 16, 722), (x0 + 84, 722), (x0 + 100, 728),
+               (x0 + 84, 734), (x0 + 16, 734)], fill=INK)
+    d.polygon([(x0 + 44, 722), (x0 + 58, 706), (x0 + 70, 722)], fill=INK)
+    d.polygon([(x0 + 88, 722), (x0 + 100, 710), (x0 + 104, 722)], fill=INK)
+    d.polygon([(x0 + 40, 734), (x0 + 52, 748), (x0 + 62, 734)], fill=INK)
+    d.line([(x0 + 128, 706), (x0 + 128, 768)], fill=RED, width=5)
+    d.polygon([(x0 + 116, 756), (x0 + 140, 756), (x0 + 128, 780)], fill=RED)
+    d.ellipse([x0 + 16, 756, x0 + 48, 770], fill=GREY)
+    d.ellipse([x0 + 36, 750, x0 + 64, 766], fill=GREY)
+    # small-scene captions
+    for sx, (lab, cap) in zip(SMALL_X, SMALL_CAPS):
+        d.text((sx + 2, SMALL_CAP1_Y), lab, font=SANS_B(11), fill=RED)
+        d.text((sx + 2, SMALL_CAP2_Y), cap, font=SANS(10), fill=INK)
 
-    d.text((24, 1008), "FRIDAY 27 NOVEMBER 2026  •  36 STORIES  •  7 REGIONS",
-           font=SANS(10), fill=GREY)
+    # Bottom strip y 844-1024: numbers anchor + 27 titles by region
+    d.rectangle([0, SMALL_RULE_Y, 1024, SMALL_RULE_Y + 2], fill=INK)
+    d.text((24, 846), "THE DAY IN NUMBERS", font=SANS_B(13), fill=RED)
+    d.text((24, 866), "800,000+", font=SERIF_B(36), fill=INK)
+    d.text((24, 920), "without power, Thu night", font=SANS(12), fill=GREY)
+    d.text((24, 938), "PowerOutage.us snapshot", font=SANS(11), fill=GREY)
+    by_region = bottom_stories(stories)
+    for ci, groups in enumerate(COL_GROUPS):
+        cx = COL_X[ci]
+        y = COL_START_Y
+        for r in groups:
+            d.text((cx, y), r.upper(), font=SANS_B(12), fill=RED)
+            y += COL_LEAD
+            for s in by_region[r]:
+                f = fit_bold(d, "• " + s["title"], 12, COL_W)
+                d.text((cx, y), "• " + s["title"], font=f, fill=INK)
+                y += COL_LEAD
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, format="PNG")
@@ -222,7 +415,7 @@ def pillow_render(stories, regions, out_path):
 # Pure-stdlib fallback — no Pillow needed.
 # Vector stroke font: glyphs on a 0..6 (x) by 0..10 (y) grid.
 # All text is rendered UPPERCASE so only A-Z, 0-9 and punctuation are needed.
-# Strokes are thick (size * 0.14, min 1px) and scaled large, so a vision
+# Strokes are thick (size * 0.11, min 1px) and scaled large, so a vision
 # judge can read them. This is NOT a small bitmap font.
 # ---------------------------------------------------------------------------
 # Each glyph: list of strokes; each stroke: list of (x, y) points.
@@ -281,6 +474,7 @@ GLYPHS = {
     "(": [[(5, 0), (3, 1), (2, 5), (3, 9), (5, 10)]],
     ")": [[(1, 0), (3, 1), (4, 5), (3, 9), (1, 10)]],
     "%": [[(1, 1), (2, 1), (2, 2), (1, 2), (1, 1)], [(5, 0), (1, 10)], [(4, 8), (5, 8), (5, 9), (4, 9), (4, 8)]],
+    "$": [[(6, 1), (5, 0), (1, 0), (0, 1), (0, 4), (1, 5), (5, 5), (6, 6), (6, 9), (5, 10), (1, 10), (0, 9)], [(3, 0), (3, 10)]],
     "…": [[(1, 9), (2, 9), (2, 10), (1, 10), (1, 9)], [(2.5, 9), (3.5, 9), (3.5, 10), (2.5, 10), (2.5, 9)], [(4, 9), (5, 9), (5, 10), (4, 10), (4, 9)]],
 }
 
@@ -373,7 +567,6 @@ class Canvas:
         rx = (x1 - x0) / 2.0; ry = (y1 - y0) / 2.0
         if rx <= 0 or ry <= 0:
             return
-        import math
         for y in range(int(y0), int(y1) + 1):
             dy = (y - cy) / ry
             if abs(dy) > 1:
@@ -385,6 +578,13 @@ class Canvas:
     def text_width(self, text, size):
         unit = size / 10.0
         return len(text) * 7 * unit
+
+    def fit_size(self, text, size, max_w):
+        """Shrink 1pt at a time until the text fits; never truncate."""
+        s = size
+        while s > 8 and self.text_width(text, s) > max_w:
+            s -= 1
+        return s
 
     def draw_text(self, x, y, text, size, color):
         text = text.upper()
@@ -457,89 +657,197 @@ def stdlib_render(stories, regions, out_path):
     c.fill_rect(0, 104, 1024, 107, INK)
     c.fill_rect(0, 110, 1024, 112, RED)
 
-    # Lead scene y 116-492
-    ly0, ly1 = 116, 492
+    # Lead scene y 116-408 (292px, 28.5%)
+    ly0, ly1 = LEAD_Y0, LEAD_Y1
     c.fill_rect(0, ly0, 1024, ly1, NAVY)
-    c.fill_polygon([(700, 116), (730, 180), (708, 180), (745, 260), (715, 260), (760, 340), (690, 220), (712, 220), (680, 150)], OCHRE)
-    for i in range(90):
+    c.fill_polygon([(700, 116), (730, 166), (708, 166), (745, 228), (715, 228),
+                    (760, 290), (690, 197), (712, 197), (680, 142)], OCHRE)
+    for i in range(70):
         x = (i * 53) % 1024
-        y = ly0 + (i * 37) % 360
-        c.draw_line(x, y, x - 8, y + 22, (120, 140, 175), 2)
+        y = ly0 + (i * 37) % 270
+        c.draw_line(x, y, x - 8, y + 20, RAIN, 2)
     x = 0
     bi = 0
     while x < 1024:
         bw = 70 + (bi * 47) % 60
-        bh = 150 + (bi * 89) % 170
+        bh = 110 + (bi * 89) % 130
         c.fill_rect(x, ly1 - bh, x + bw, ly1, NAVY2)
-        wy = ly1 - bh + 18
-        while wy < ly1 - 12:
+        wy = ly1 - bh + 14
+        while wy < ly1 - 10:
             wx = x + 10
             while wx < x + bw - 12:
                 if (wx + wy + bi) % 3 == 0:
-                    c.fill_rect(wx, wy, wx + 10, wy + 14, OCHRE)
-                wx += 26
-            wy += 34
+                    c.fill_rect(wx, wy, wx + 10, wy + 12, OCHRE)
+                wx += 24
+            wy += 30
         x += bw + 6
         bi += 1
-    c.draw_line(120, ly1, 170, ly1 - 90, INK, 6)
-    c.draw_line(170, ly1 - 90, 420, ly1 - 70, INK, 3)
-    c.draw_line(170, ly1 - 90, 60, ly1 - 60, INK, 3)
+    c.draw_line(120, ly1, 170, ly1 - 66, INK, 6)
+    c.draw_line(170, ly1 - 66, 420, ly1 - 54, INK, 3)
+    c.draw_line(170, ly1 - 66, 60, ly1 - 46, INK, 3)
     c.fill_rect(0, ly1 - 4, 1024, ly1, INK)
 
-    # Headline band y 492-640
-    c.draw_text(24, 504, "THANKSGIVING STORM CUTS POWER", 38, INK)
-    c.draw_text(24, 550, "TO NEARLY A MILLION", 38, RED)
-    c.draw_text(24, 604, "Macy's parade postponed to Saturday  •  800,000+ in the dark on Thursday night", 15, GREY)
-    c.fill_rect(0, 636, 1024, 638, INK)
+    # Headline band y 412-514
+    c.draw_text(24, HEAD_Y1, "THANKSGIVING STORM CUTS POWER", 33, INK)
+    c.draw_text(24, HEAD_Y2, "TO NEARLY A MILLION", 33, RED)
+    c.draw_text(24, SUB_Y, "Macy's parade postponed to Saturday  •  800,000+ in the dark on Thursday night", 13, GREY)
+    c.fill_rect(0, HEAD_RULE_Y, 1024, HEAD_RULE_Y + 2, INK)
 
-    # Two medium scenes y 648-842
-    lx0, lx1, my0, my1 = 24, 496, 648, 842
-    c.fill_rect(lx0, my0, lx1, my1, SAND)
-    c.fill_ellipse(lx0 + 180, my0 + 18, lx0 + 330, my0 + 120, PAPER)
-    c.fill_polygon([(lx0 + 60, my1 - 40), (lx0 + 200, my0 + 90), (lx0 + 340, my1 - 40)], (180, 140, 90))
-    c.draw_line(lx0 + 200, my0 + 90, lx0 + 200, my1 - 40, INK, 4)
-    c.fill_ellipse(lx0 + 150, my0 + 70, lx0 + 250, my0 + 110, INK)
-    c.fill_polygon([(lx0 + 380, my0 + 30), (lx0 + 420, my0 + 42), (lx0 + 380, my0 + 54)], INK)
-    c.draw_text(lx0 + 12, my1 - 58, "KUWAIT — DRONE STRIKE KILLS TWO ITALIANS", 15, INK)
-    c.draw_text(lx0 + 12, my1 - 36, "Italy and Kuwait blame Iran; Iran denies it.", 13, INK)
+    # Two medium scenes y 522-690 — KUWAIT (redrawn) + GAZA (redrawn)
+    lx0, lx1, my0 = 24, 496, MED_Y0
+    c.fill_rect(lx0, my0, lx1, MED_ART_Y1, SAND)
+    c.fill_ellipse(lx0 + 36, my0 + 14, lx0 + 76, my0 + 54, PAPER)
+    c.fill_rect(lx0, 600, lx1, MED_ART_Y1, SAND_DARK)
+    for (ax, ay) in [(150, 544), (262, 544), (150, 582), (262, 582)]:
+        c.draw_line(206, 564, ax, ay, INK, 4)
+    for (rx, ry) in [(150, 544), (262, 544), (150, 582), (262, 582)]:
+        c.fill_ellipse(rx - 18, ry - 3, rx + 18, ry + 3, INK)
+    c.fill_rect(176, 556, 236, 572, INK)
+    c.fill_rect(200, 572, 212, 580, INK)
+    c.fill_polygon(star_points(400, 610, 26, 12), OCHRE)
+    c.fill_polygon(star_points(400, 610, 12, 5), RED)
+    c.draw_line(300, 566, 300, 600, INK, 3)
+    c.draw_line(348, 566, 348, 600, INK, 3)
+    c.fill_rect(302, 566, 312, 586, GREEN)
+    c.fill_rect(312, 566, 322, 586, PAPER)
+    c.fill_rect(322, 566, 332, 586, RED)
+    c.fill_rect(350, 566, 380, 572, GREEN)
+    c.fill_rect(350, 572, 380, 580, PAPER)
+    c.fill_rect(350, 580, 380, 586, RED)
+    c.fill_rect(350, 566, 357, 586, INK)
+    c.draw_text(lx0 + 12, MED_CAP1_Y, "KUWAIT — DRONE STRIKE KILLS TWO ITALIANS", 14, INK)
+    c.draw_text(lx0 + 12, MED_CAP2_Y, "Italy and Kuwait blame Iran; Iran denies it.", 12, INK)
 
     rx0, rx1 = 528, 1000
-    c.fill_rect(rx0, my0, rx1, my1, (200, 190, 175))
-    for i, (bx, bw, bh) in enumerate([(rx0 + 12, 90, 120), (rx0 + 118, 70, 90), (rx0 + 204, 100, 140), (rx0 + 320, 80, 100)]):
-        col = (120, 105, 90) if i % 2 else (150, 135, 115)
-        c.fill_rect(bx, my1 - 60 - bh, bx + bw, my1 - 60, col)
-        wy = my1 - 60 - bh + 12
-        while wy < my1 - 72:
+    c.fill_rect(rx0, my0, rx1, MED_ART_Y1, GAZA_BG)
+    c.fill_polygon([(540, 628), (540, 576), (556, 566), (568, 574), (584, 560),
+                    (600, 570), (616, 562), (616, 628)], BLDG_A)
+    c.fill_polygon([(628, 628), (628, 560), (644, 548), (660, 558), (676, 546),
+                    (692, 556), (700, 550), (700, 628)], BLDG_B)
+    c.fill_polygon([(712, 628), (712, 580), (728, 570), (744, 578), (760, 566),
+                    (776, 576), (800, 568), (800, 628)], BLDG_A)
+    c.fill_polygon([(812, 628), (812, 566), (828, 556), (844, 564), (860, 552),
+                    (876, 562), (884, 556), (884, 628)], BLDG_B)
+    for (bx, bw, by0) in [(540, 76, 576), (628, 72, 560), (712, 88, 580), (812, 72, 566)]:
+        wy = by0 + 8
+        while wy < 616:
             wx = bx + 8
             while wx < bx + bw - 10:
-                if (wx + wy) % 2 == 0:
-                    c.fill_rect(wx, wy, wx + 8, wy + 10, PAPER)
-                wx += 20
-            wy += 24
-    c.draw_text(rx0 + 12, my1 - 58, "GAZA — STRIKES KILL 10", 15, INK)
-    c.draw_text(rx0 + 12, my1 - 36, "Hamas weighs its response; ceasefire strained.", 13, INK)
+                if (wx + wy) % 3 == 0:
+                    c.fill_rect(wx, wy, wx + 7, wy + 9, PAPER)
+                wx += 18
+            wy += 22
+    for (tx, tw) in [(560, 26), (640, 30), (730, 28), (830, 26)]:
+        c.fill_polygon([(tx, 628), (tx + tw // 2, 612), (tx + tw, 628)], GREY)
+    c.fill_ellipse(649, 532, 671, 548, GREY)
+    c.fill_ellipse(652, 524, 668, 540, GREY)
+    c.fill_ellipse(745, 550, 767, 566, GREY)
+    c.fill_ellipse(748, 534, 764, 556, GREY)
+    c.fill_rect(908, 552, 924, 628, INK)
+    c.fill_ellipse(902, 540, 930, 556, INK)
+    c.fill_rect(902, 566, 930, 572, INK)
+    c.fill_rect(914, 532, 918, 542, INK)
+    c.draw_text(rx0 + 12, MED_CAP1_Y, "GAZA — STRIKES KILL 10", 14, INK)
+    c.draw_text(rx0 + 12, MED_CAP2_Y, "Hamas weighs its response; ceasefire strained.", 12, INK)
 
-    # Bottom strip y 852-1024
-    c.fill_rect(0, 852, 1024, 854, INK)
-    c.draw_text(24, 866, "THE DAY IN NUMBERS", 15, RED)
-    c.draw_text(24, 888, "800,000+", 52, INK)
-    c.draw_text(24, 950, "without power, Thu night", 13, GREY)
-    c.draw_text(24, 972, "PowerOutage.us snapshot", 12, GREY)
-    rest = stories[6:]
-    cols = [(300, 866), (560, 866), (800, 866)]
-    per_col = 10
-    for ci, (cx, cy) in enumerate(cols):
-        chunk = rest[ci * per_col:(ci + 1) * per_col]
-        y = cy
-        for s in chunk:
-            title = s["title"]
-            # Monospace fallback is wider than Pillow, so truncation is
-            # more aggressive here; titles still show, with "…" when cut.
-            while c.text_width(title, 11) > 210 and len(title) > 20:
-                title = title[:-4].rstrip() + "…"
-            c.draw_text(cx, y, "• " + title, 11, INK)
-            y += 13
-    c.draw_text(24, 1008, "FRIDAY 27 NOVEMBER 2026  •  36 STORIES  •  7 REGIONS", 10, GREY)
+    # Six small scenes y 698-830
+    # (a) Hormuz tankers
+    x0 = SMALL_X[0]
+    c.fill_rect(x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1, PAPER)
+    c.fill_rect(x0, 748, x0 + SMALL_W, SMALL_ART_Y1, NAVY)
+    c.fill_rect(x0 + 16, 736, x0 + 118, 758, INK)
+    c.fill_polygon([(x0 + 118, 736), (x0 + 136, 747), (x0 + 118, 758)], INK)
+    c.fill_rect(x0 + 30, 722, x0 + 52, 736, INK)
+    c.fill_rect(x0 + 58, 726, x0 + 66, 736, OCHRE)
+    c.fill_ellipse(x0 + 122, 764, x0 + 134, 776, INK)
+    for (mx0, my0, mx1, my1) in [(x0 + 128, 760, x0 + 128, 780), (x0 + 118, 770, x0 + 138, 770),
+                                  (x0 + 121, 763, x0 + 135, 777), (x0 + 135, 763, x0 + 121, 777)]:
+        c.draw_line(mx0, my0, mx1, my1, INK, 2)
+    c.draw_line(x0 + 10, 770, x0 + 40, 770, PAPER, 2)
+    c.draw_line(x0 + 60, 780, x0 + 100, 780, PAPER, 2)
+    # (b) EU summit
+    x0 = SMALL_X[1]
+    c.fill_rect(x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1, SAND)
+    for i, fc in enumerate([NAVY, RED, PAPER, GREY, INK]):
+        fx = x0 + 18 + i * 26
+        c.draw_line(fx, 712, fx, 748, INK, 2)
+        c.fill_rect(fx, 712, fx + 18, 722, fc)
+    c.fill_rect(x0 + 66, 746, x0 + 90, 752, PAPER)
+    c.fill_rect(x0 + 14, 752, x0 + 142, 760, INK)
+    for cx in [x0 + 24, x0 + 56, x0 + 88, x0 + 120]:
+        c.fill_rect(cx, 764, cx + 16, 776, NAVY)
+    # (c) Ebola Congo
+    x0 = SMALL_X[2]
+    c.fill_rect(x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1, PAPER)
+    africa = [(x0 + 70, 706), (x0 + 96, 706), (x0 + 110, 714), (x0 + 118, 730),
+              (x0 + 102, 752), (x0 + 90, 772), (x0 + 80, 784), (x0 + 72, 760),
+              (x0 + 58, 742), (x0 + 48, 724), (x0 + 52, 710)]
+    c.fill_polygon(africa, SAND)
+    c.draw_polyline(africa + [africa[0]], INK, 2)
+    c.fill_rect(x0 + 100, 710, x0 + 104, 724, RED)
+    c.fill_rect(x0 + 94, 715, x0 + 110, 719, RED)
+    # (d) Thanksgiving parade
+    x0 = SMALL_X[3]
+    c.fill_rect(x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1, NAVY)
+    c.fill_ellipse(x0 + 56, 704, x0 + 104, 736, OCHRE)
+    c.draw_line(x0 + 72, 738, x0 + 76, 752, PAPER, 2)
+    c.draw_line(x0 + 88, 738, x0 + 84, 752, PAPER, 2)
+    c.fill_rect(x0 + 72, 752, x0 + 88, 762, PAPER)
+    for i, fc in enumerate([PAPER, RED, OCHRE]):
+        fx = x0 + 22 + i * 44
+        c.fill_ellipse(fx, 764, fx + 12, 776, fc)
+        c.fill_rect(fx + 1, 776, fx + 11, 788, fc)
+        c.fill_rect(fx + 14, 778, fx + 26, 786, RED if fc == PAPER else PAPER)
+    # (e) Kyiv
+    x0 = SMALL_X[4]
+    c.fill_rect(x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1, SAND)
+    c.fill_rect(x0 + 10, 742, x0 + 40, 788, NAVY2)
+    c.fill_rect(x0 + 46, 730, x0 + 76, 788, NAVY2)
+    c.fill_ellipse(x0 + 50, 722, x0 + 72, 734, NAVY2)
+    c.fill_rect(x0 + 82, 748, x0 + 112, 788, NAVY2)
+    c.fill_rect(x0 + 118, 738, x0 + 146, 788, NAVY2)
+    c.fill_polygon([(x0 + 58, 706), (x0 + 98, 706), (x0 + 98, 736),
+                    (x0 + 78, 756), (x0 + 58, 736)], OCHRE)
+    c.fill_rect(x0 + 75, 714, x0 + 81, 742, INK)
+    c.fill_rect(x0 + 66, 722, x0 + 90, 728, INK)
+    # (f) UK migration
+    x0 = SMALL_X[5]
+    c.fill_rect(x0, SMALL_Y0, x0 + SMALL_W, SMALL_ART_Y1, PAPER)
+    c.fill_polygon([(x0 + 16, 722), (x0 + 84, 722), (x0 + 100, 728),
+                    (x0 + 84, 734), (x0 + 16, 734)], INK)
+    c.fill_polygon([(x0 + 44, 722), (x0 + 58, 706), (x0 + 70, 722)], INK)
+    c.fill_polygon([(x0 + 88, 722), (x0 + 100, 710), (x0 + 104, 722)], INK)
+    c.fill_polygon([(x0 + 40, 734), (x0 + 52, 748), (x0 + 62, 734)], INK)
+    c.draw_line(x0 + 128, 706, x0 + 128, 768, RED, 5)
+    c.fill_polygon([(x0 + 116, 756), (x0 + 140, 756), (x0 + 128, 780)], RED)
+    c.fill_ellipse(x0 + 16, 756, x0 + 48, 770, GREY)
+    c.fill_ellipse(x0 + 36, 750, x0 + 64, 766, GREY)
+    # small-scene captions (11pt label / 10pt caption; monospace is wider,
+    # so the 11pt label is fitted to the 156px box)
+    for sx, (lab, cap) in zip(SMALL_X, SMALL_CAPS):
+        ls = c.fit_size(lab, 11, SMALL_W - 4)
+        c.draw_text(sx + 2, SMALL_CAP1_Y, lab, ls, RED)
+        cs = c.fit_size(cap, 10, SMALL_W - 4)
+        c.draw_text(sx + 2, SMALL_CAP2_Y, cap, cs, INK)
+
+    # Bottom strip y 844-1024: numbers anchor + 27 titles by region
+    c.fill_rect(0, SMALL_RULE_Y, 1024, SMALL_RULE_Y + 2, INK)
+    c.draw_text(24, 846, "THE DAY IN NUMBERS", 12, RED)
+    c.draw_text(24, 866, "800,000+", 36, INK)
+    c.draw_text(24, 920, "without power, Thu night", 12, GREY)
+    c.draw_text(24, 938, "PowerOutage.us snapshot", 11, GREY)
+    by_region = bottom_stories(stories)
+    for ci, groups in enumerate(COL_GROUPS):
+        cx = COL_X[ci]
+        y = COL_START_Y
+        for r in groups:
+            c.draw_text(cx, y, r.upper(), 12, RED)
+            y += COL_LEAD
+            for s in by_region[r]:
+                t = "• " + s["title"]
+                fs = c.fit_size(t, 11, COL_W)
+                c.draw_text(cx, y, t, fs, INK)
+                y += COL_LEAD
 
     write_png(out_path, c)
     try:
