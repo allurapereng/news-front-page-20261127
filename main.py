@@ -4,7 +4,7 @@ news-front-page-20261127 — offline front-page renderer for
 https://make.fun/bounty/news-image-20261127
 
 - Reads stories.json in the same directory (data already in the repo).
-- Writes image.png, 1024x1024, flat print-like, full bleed, no frame/border.
+- Writes entry.png, 1024x1024, flat print-like, full bleed, no frame/border.
 - No network, no API keys, no randomness, no time dependence.
   Same input -> same output on any day.
 - All visuals are drawn in this file (local files only).
@@ -29,10 +29,10 @@ Grader contract (from the task brief):
 
 Usage:
   python3 main.py
-  python3 main.py --output /path/to/image.png
+  python3 main.py --output /path/to/entry.png
   MAKEFUN_OUTPUT_DIR=/output python3 main.py
-  OUTPUT_PATH=/path/to/image.png python3 main.py
-Output is always image.png, chmod 644.
+  OUTPUT_PATH=/path/to/entry.png python3 main.py
+Output is always entry.png, chmod 644.
 """
 import json
 import os
@@ -70,11 +70,11 @@ def resolve_output(argv):
         # If the env var is a file path ending in .png/.jpg, use it as-is.
         if p.suffix.lower() in (".png", ".jpg", ".jpeg"):
             return p
-        return p / "image.png"
+        return p / "entry.png"
     out_env = os.environ.get("OUTPUT_PATH")
     if out_env:
         return Path(out_env)
-    return BASE / "output" / "image.png"
+    return BASE / "output" / "entry.png"
 
 
 def load_stories():
@@ -210,7 +210,7 @@ def pillow_render(stories, regions, out_path):
     chmod_644(out_path)
     # Local copy for inspection only; never fail the grader if /bot is read-only.
     try:
-        local_copy = BASE / "image.png"
+        local_copy = BASE / "entry.png"
         if out_path.resolve() != local_copy.resolve():
             img.save(local_copy, format="PNG")
     except OSError:
@@ -543,7 +543,7 @@ def stdlib_render(stories, regions, out_path):
 
     write_png(out_path, c)
     try:
-        local_copy = BASE / "image.png"
+        local_copy = BASE / "entry.png"
         if out_path.resolve() != local_copy.resolve():
             write_png(local_copy, c)
     except OSError:

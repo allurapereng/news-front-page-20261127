@@ -72,6 +72,14 @@ Result:
   the grader still gets a valid, readable 1024x1024 front page instead
   of a ModuleNotFoundError crash.
 
+## Round 3 fix — 2026-11-27 04:21 CST (entry.png, gate dev)
+- Cause: round 2 entry 01a21c7e (29/29 checks pass, stage scored) failed the dev gate: "Wrote /output/entry.png" earned 0/1 — main.py wrote image.png, gate expects entry.png, so the house judge did not rate it.
+- Fix: every output reference in main.py changed image.png -> entry.png (resolve_output MAKEFUN_OUTPUT_DIR + default output/, both local copies, docstring). No pixel/logic change.
+- Re-test 2026-11-27 04:21 CST, `python3 -P -s main.py`:
+  - Pillow: MAKEFUN_OUTPUT_DIR=/tmp/r3pillow -> WROTE /tmp/r3pillow/entry.png (1024, 1024) stories=36 regions=7 backend=pillow, md5 b98d3acc1703a59e5dbf87e576c17820 (IDENTICAL to before — pixels unchanged), 97,435 bytes, chmod 644.
+  - Stdlib (Pillow blocked): MAKEFUN_OUTPUT_DIR=/tmp/r3stdlib -> WROTE /tmp/r3stdlib/entry.png (1024, 1024) backend=stdlib, md5 d1dde1d8c22a6e99c232a07d0595d200 (identical to before), 49,579 bytes.
+- Verdict round 3: PASS both paths, output filename now entry.png as the gate requires.
+
 ## Caveats / limits
 - Grader image is pinned python:3.13; local tests ran on Python 3.12.3
   (this VM) and a 3.12 venv without Pillow. Pure-stdlib code uses only
@@ -80,7 +88,7 @@ Result:
   inside limits.
 - Read-only repo: main.py only writes to the resolved output path
   (MAKEFUN_OUTPUT_DIR / --output / OUTPUT_PATH / output/) and tries a
-  local image.png copy only inside try/except OSError, so a read-only
+  local entry.png copy only inside try/except OSError, so a read-only
   /bot cannot crash it.
 - .makefun/owner.json: deliberately NOT created (needs the correct
   wallet address). See README.md "Before submit".
