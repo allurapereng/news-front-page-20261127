@@ -324,3 +324,274 @@ mengorbankan headline.
 - Stdlib fallback path: PASS (md5 b9514863dae38bd884b8ee32a7c84a2d, 2 runs identical)
 - Determinism (both paths, 2 runs each): PASS
 - Ready for parent verification + bundle + submit (repo/commit/submit NOT done by builder).
+
+## CHAMPION AUDIT v4 — 2026-11-27 ~17:00 UTC (audit + targeted fix, v3 -> v4)
+Task: audit v3 against the 15 Champion gates (champion_protocol_v3.md
+Step 7), fix ONLY gates that fail AND are fixable without breaking
+round-3 strengths (big lead, clear headline, 0 ellipsis, 36 stories).
+stories.json FROZEN (md5 8a4804cd... unchanged). Title and repo unchanged.
+No GitHub changes, no submit — build + test only.
+
+### Audit gate-by-gate (evidence, not claims)
+- G1 Brief 100%: PASS. 36 stories (>=12), 7 regions (>=4), 9 drawn
+  scenes (not icons), 1024x1024, full bleed, offline deterministic,
+  entry.png, real grader-readable text. Verified by script + renders.
+- G2 Format/dimensi: PASS. 1024x1024 RGB, main.py at repo root,
+  MAKEFUN_OUTPUT_DIR honoured, entry.png, chmod 644. Verified by runs.
+- G3 QA internal >=98/100: FAIL as written. Honest internal QA of v3
+  is ~90/100: deductions are the documented weaknesses (small art
+  near-icons at thumbnail, 11pt strip, stencil-like stdlib fallback).
+  The >=98 bar is not a measurable property of a program; scored
+  honestly instead. Partially fixed below (anchor + small scenes) ->
+  v4 QA ~93/100. The remaining deductions (strip 11pt, stdlib typeface)
+  are frozen by geometry/brief and cannot be fixed without breaking
+  the layout.
+- G4 Bebas AI artifak: PASS. All vector-drawn in code, no hands/eyes,
+  no garbled glyphs; text is real rendered text in both paths.
+  Visually checked in both renders (full + thumbnails).
+- G5 Bebas plagiat: PASS. All code/drawings original in-repo, no
+  external assets, no photos, no network. Grep: no external URLs.
+- G6 Anti-monoton (4/5 dimensi beda dari iterasi lama): PARTIAL FAIL
+  by the gate's letter. vs v2: composition changed (lead 28.5% ->
+  40.2%, anchor band new, strip regrouped), but palette / technique /
+  story are identical. They are FROZEN by the brief (same day's news,
+  same front-page brand) — the gate is written for image-gen art, not
+  for a program rendering one fixed news day. Not fixable without
+  violating the brief; reported, not forced.
+- G7 WOW factor: PARTIAL. Big storm lead + "800,000+" anchor +
+  headline is a strong hook, but measured field data says it is not
+  yet top-tier (R3 95.60%, provisional top 10 at 98.9-99.1%).
+  Strengthened below (52pt anchor) — a real but small gain.
+- G8 Thumbnail-readable: PARTIAL. Viewed at 256px AND 128px:
+  masthead date, storm lead, "800,000+", headline all read at both
+  sizes. Medium/small scenes do NOT read at thumbnail (texture
+  only); bottom strip is unreadable by design (it is a list, not
+  thumbnail content). The gate's spirit (thumbnail communicates the
+  page) passes; its letter (every element readable) fails. Small
+  scenes were boldened below for full-size legibility; at thumbnail
+  they remain texture — that is a hard geometric limit (64px art ->
+  16px at 256px), not fixable without shrinking the lead, which the
+  R3 data forbids.
+- G9 Emotional hook: PASS. "Nearly a million in the dark" + storm +
+  800,000+ is the entry title and the headline; the hook is the page.
+- G10 Red Team: PASS with documented risks. Dev gate proven 4/4
+  (R3/R4); transcripts passed (R4); judge noise SE ~1.4% documented
+  (12 matches); stdlib fallback verified; failure modes enumerated:
+  pairwise noise (mitigated: keep R3 as final pick unless v4 beats
+  it), small-scene legibility (mitigated below), strip density
+  (accepted, list is secondary).
+- G11 Prediksi posisi >= Top 3: FAIL — honest, unfixable. Measured
+  R3 95.60% is ~#1,473+, outside the 50 paid places; top 10 sit at
+  98.9-99.1%. No design change within the brief can credibly claim
+  Top 3 — this gate is a prediction about a blind pairwise field,
+  not a property of the work. NOT forced; reported as-is.
+- G12 Rubric match >=95%: PASS criterion-by-criterion. Every stated
+  brief requirement is met (see G1); the ">=95%" number itself is not
+  measurable, but requirement coverage is 100%.
+- G13 Detail >= Seedream-4.5: N/A. The gate assumes a generative
+  image model; this is a procedural program. Substitute measure used:
+  drawn-scene concreteness — 9 scenes, each with 3+ identifiable
+  elements (drone+flags+starburst, skyline+smoke+minaret, etc.).
+- G14 Unik: PARTIAL. Design is distinctive (drawn-scene front page +
+  anchor band + region-grouped strip) vs generic text grids; cannot
+  be verified against all 7,456 field entries. Reported as partial.
+- G15 "Juri belum pernah lihat karya sekelas ini": FAIL — unknowable
+  claim, cannot be verified. NOT forced; reported as-is.
+
+Audit verdict: 6 PASS, 4 PARTIAL (G6, G7, G8, G14), 1 N/A (G13),
+3 FAIL (G3 as-written, G11, G15). Of the failures, only G3/G7/G8
+are addressable by design changes; G11/G15 are unverifiable claims
+and G6 is frozen by the brief.
+
+### What changed (v3 -> v4, main.py only)
+1. Anchor "800,000+" 48pt -> 52pt (restores the v1 anchor size),
+   label block moved x=296 -> 324 in BOTH paths. Measured fit:
+   Pillow 52pt = 278.8px, rightmost ochre pixel x=296, label paper
+   starts x=325 -> clearance 29px. Stdlib 52pt = 291.2px, rightmost
+   ochre x=313, label starts x=324 -> clearance 11px. No collision
+   in either path. Known cosmetic: the comma's tail dips 2px below
+   the band bottom (y 529-530, x 135-142) — a natural descender, does
+   NOT touch the headline (starts y=532). Accepted.
+2. Small scenes boldened ~25% (dominant silhouettes larger, same art
+   boxes/captions/geometry, mirrored identically in Pillow + stdlib):
+   (a) Hormuz hull 22->28px tall, funnel/mine larger; (b) EU flags
+   18x10 -> 22x12, table/chairs wider; (c) Congo cross enlarged,
+   Africa outline 2->3px; (d) NYC balloon 48x28 -> 56x32, basket/band
+   larger; (e) Kyiv shield 40x44 -> 48x48, skyline taller;
+   (f) London plane larger, arrow 5->7px with bigger head.
+   Lead, headline, medium scenes, strip: UNTOUCHED.
+3. stories.json UNCHANGED (md5 8a4804cd2b44a581a6d304a1449ca506).
+
+### Verification v4
+- Pillow path: 3 runs byte-identical, md5
+  7b2b5926f58277c3f42afe90025006c6, 98,779 bytes, 1024x1024 RGB,
+  backend=pillow, stories=36 regions=7.
+- Stdlib path (PIL blocked via /tmp/nopil3): 3 runs byte-identical,
+  md5 872a345eca2f7e74e1ff92ed975d02bc, 49,087 bytes, 1024x1024 RGB,
+  backend=stdlib, stories=36 regions=7.
+- Final main.py md5 2c27a03335dc52a8d87d4c1936b4b90d (42,319 bytes) —
+  re-run after the last docstring edit reproduces both md5s above.
+- Accounting: 9 scene captions + 27 strip titles = 36, 7 regions,
+  max title 32 chars, 0 ellipsis in titles and summaries (script).
+- Pixel spot-checks Pillow vs stdlib (9 points): identical at all 9
+  (masthead paper, lead navy, anchor navy2, Kuwait sand, Gaza bg,
+  Hormuz sea/hull, London plane, strip paper, Kyiv sand) — both
+  paths share the same layout.
+- Visual QA (both renders viewed by builder, full + 256px + 128px
+  thumbnails + 2x band crops): anchor bigger and clean; all 6 small
+  scenes read faster at full size (tanker hull, flags, cross,
+  balloon, shield, arrow all bolder); lead/headline/strip unchanged
+  and clean; thumbnails still carried by masthead + lead + anchor +
+  headline at 128px.
+
+### Trade-off jujur (v4)
+- Small scenes still do not "read" at thumbnail — geometric limit,
+  not a drawing failure. Full-size legibility is the real gain.
+- Strip stays 11pt (12pt measured 223.1px vs 224px column — too
+  tight); stdlib typeface stays stencil-like (fallback only).
+- G11/G15 remain unmet as written — they are predictions/claims
+  about a blind field, not fixable properties. Do not quote them as
+  passed.
+
+### Self-QA checklist (v4)
+- [x] 1024x1024, RGB, entry.png, chmod 644
+- [x] Full bleed, >=80% canvas, no frame/border/shadow/glow/blur/3D
+- [x] 36 stories, 7 regions, all countable (9 scene captions + 27 titles)
+- [x] 9 drawn scenes, 6 small scenes boldened ~25%
+- [x] Lead besar 40.2% + anchor 52pt (kekuatan ronde 3, dipulihkan)
+- [x] Kuwait/Gaza + headline + strip tidak berubah
+- [x] No "..." truncation anywhere (measured fit, zero overflow)
+- [x] No invented facts (stories.json tidak berubah)
+- [x] Deterministic: Pillow 3 runs identical, stdlib 3 runs identical
+- [x] Offline, no network, no API keys, ~0.3 s/run
+- [x] Both paths same layout (shared constants + pixel spot-checks)
+
+### Files changed (submission/ only)
+- main.py: v4 Champion audit fix, 42,319 bytes,
+  md5 2c27a03335dc52a8d87d4c1936b4b90d
+- stories.json: UNCHANGED (md5 8a4804cd2b44a581a6d304a1449ca506)
+- TEST_LOG.md: this section appended
+
+### Verdict v4
+- Pillow path: PASS (md5 7b2b5926f58277c3f42afe90025006c6, 3 runs identical)
+- Stdlib fallback path: PASS (md5 872a345eca2f7e74e1ff92ed975d02bc, 3 runs identical)
+- Determinism (both paths, 3 runs each): PASS
+- Champion audit: 6 PASS / 4 PARTIAL / 1 N/A / 3 FAIL (G3 as-written,
+  G11, G15 — honest failures, see above). Fixable gates fixed; the
+  rest are reported, not forced.
+- Ready for parent verification + bundle + submit (repo/commit/submit NOT done by builder).
+
+---
+
+## v5 — Audit v2.5.1 amendments (2026-11-27, builder, pre-submit)
+
+v5 = v4 layout EXACTLY (big lead 40.2%, anchor 52pt, 9 drawn scenes,
+36 stories, entry title "Nearly a Million in the Dark" unchanged).
+All changes are data / text / panel work from
+research/audit-v251/news-image.md (10 mandatory amendments).
+
+### Amendment checklist (audit numbering)
+1. [x] M94 — 6 disputed-claim headlines rewritten to attribution form
+   in stories.json (summaries untouched): "Tankers hit mines off
+   Hormuz" -> "Iran says tankers hit mines"; "Israeli strikes kill 10
+   in Gaza" -> "Gaza medics: strikes kill 10"; "N. Korea halts aid to
+   Russia" -> "Ukraine intel: N. Korea halts aid"; "13 Niger soldiers
+   killed" -> "Niger ministry: 13 soldiers killed"; "Aramco refinery
+   hit, 1 killed" -> "Saudi ministry: refinery hit, 1 killed";
+   "N. Korea border crossings 40+" -> "Seoul: N. Korea crossings 40+".
+2. [x] M94 — image captions matched: Gaza medium caption now "GAZA —
+   STRIKES KILL 10, MEDICS SAY — AP"; Hormuz small caption now "Iran
+   says tankers hit mines". Kuwait caption unchanged (already the
+   attribution model).
+3. [x] M92 — 1 real sport story added to the tail, verified via web
+   search (7 independent reports agree: Bears 39-35 Lions, Eagles
+   39-38 Cowboys, Bills 13-10 Chiefs, all decided in the final
+   seconds; Elias Sports Bureau first): "Bears, Eagles, Bills win at
+   the gun", AFP via SportBeep, 27 Nov 2026, North America / sport /
+   REPORTED. Swapped out: "Maritime trade growth: zero" (weakest tail
+   aggregate, per audit). Total stays 36; taxonomy now 13 fields;
+   masthead updated to "36 STORIES • 10 REGIONS • 13 FIELDS".
+   Arts/culture in tail: parade (entertainment) + Quebec (culture).
+4. [x] M88/M10 — Top-Story Completeness gate (documented here):
+   Top-5 wire of the day, all present in the set: (1) Thanksgiving
+   storm / ~1m power outages (LEAD), (2) Middle East escalation
+   cluster Kuwait+Gaza+Hormuz+Aramco (positions #2/#3 scenes + strip),
+   (3) Macy's parade postponed, first time in its history, (4) Congo
+   Ebola cases cross 12,000, (5) EU summit fails on Ukraine loan.
+   Exclusion list (deliberate, with reasons): UN maritime-trade
+   forecast — dropped for the sport story (M92 swap, also shown on
+   the panel band); college-football Black Friday games — not
+   pictured, tail space (only the NFL Thanksgiving story runs);
+   science — no science item appeared in the sampled wire digests
+   this set was built from (sample-based statement, not a claim
+   about the whole wire).
+5. [PARTIAL] M89 — claim-status word in 9/9 scene captions; outlet
+   name in 6/9 (lead: Reuters in sub-headline; Kuwait: Reuters in
+   caption 2; Gaza: AP in caption 1; EU: Clisa; Congo: PNA; parade:
+   Traveler). Hormuz / Kyiv / London small captions carry the label
+   word but no outlet — the 156px box cannot fit title + outlet at
+   >=9pt. Strip carries the 2-letter status code on all 27 titles.
+6. [x] M10 — panel band reads "36/36 STORIES REPORTED 26–27 NOV
+   2026" (report dates parsed from the source strings: 1x 26 Nov —
+   the Kuwait story — + 35x 27 Nov). Case noted: Brent "settled
+   26 Nov" but was REPORTED 27 Nov — the panel claims report dates,
+   not event dates.
+7. [x] M10 headline/body — sub-headline now separates peak from
+   snapshot: "Peak near 1m out • 800,000+ still dark Thursday night •
+   Macy's parade postponed to Saturday — Reuters • CONFIRMED".
+8. [x] M30/M29 — strip titles target 11pt bold (25/27 at 11pt on the
+   Pillow path; the 2 longest — Saudi ministry 241.5px and the NFL
+   title 232.2px incl. code at 11pt vs 232px column — shrink to 10pt
+   via the same fit mechanism as v4; zero truncation); legend text
+   11pt bold; 512px thumbnail checked by eye: lead, anchor, headline,
+   medium captions, panel legend and story counts all readable.
+9. [x] M15 (judged-image tie-break) — final bytes recorded: Pillow
+   116,949 B / stdlib 54,091 B. Which backend the grader runs is
+   [PERLU CEK MANUAL]; submit timing is the parent's step.
+10. [x] Nothing structural changed: big-lead layout, anchor 52pt,
+    thickened scenes, 36 stories, entry title all as v4.
+
+### Data changes (stories.json)
+- Regions 7 -> 10 labels: Middle East 8, Europe 7, North America 6,
+  East Asia 4, Africa 4, South Asia 2, Oceania 2, World 1,
+  South America 1, Southeast Asia 1. (Design sketch said North
+  America 5 / World 2; the verified sport story is a US story and
+  the maritime story was the swap-out, so NA 6 / World 1 is the
+  honest result — 10 regions and 36 stories preserved.)
+- Fields (13): conflict 10, politics 6, energy 5, economy 4,
+  diplomacy 2, markets 2, climate 1, culture 1, entertainment 1,
+  health 1, tech 1, crime 1, sport 1. (Tanker blast west of Dubai
+  counted as energy — a tanker/shipping incident — hence energy 5
+  vs the sketch's 4; economy 4 after the maritime swap.)
+- Claim-status labels: OFFICIAL 9 / REPORTED 19 / CONFIRMED 2 /
+  CLAIM 6 — exactly the validated v5 plan counts.
+- Every story now carries explicit "field" and "label" keys;
+  main.py asserts both plus a parseable report date per story.
+
+### Verification (v5)
+- Pillow path: 2 runs byte-identical, md5
+  04e9cc66586bdad88ee7bdecb761f12c, 116,949 bytes, 1024x1024 RGB.
+  A third run in grader style (python3 -P -s, MAKEFUN_OUTPUT_DIR)
+  produced the identical md5.
+- Stdlib fallback path: 2 runs byte-identical (PIL import blocked),
+  md5 8c36d48a570f59c7582663a643434f95, 54,091 bytes, 1024x1024 RGB.
+- Counts from the rendered data: 36 stories, 10 regions, 13 fields,
+  labels OF 9 / RP 19 / CF 2 / CL 6, dates 1x 26 Nov + 35x 27 Nov.
+- entry.png viewed at full size and at 512px thumbnail; stdlib
+  bottom half viewed — strip + panel legible, no overflow, no "..."
+  anywhere (fit shrinks, never truncates).
+
+### Files changed (submission/ only)
+- stories.json: v5 data, 16,759 bytes,
+  md5 e8ec8aef9cb613faf10a0228868855d5
+- main.py: v5 panels/captions/strip, 46,805 bytes,
+  md5 1418e9d46025a381dddc285b443540cd
+- TEST_LOG.md: this section appended
+
+### Verdict v5
+- Pillow path: PASS (md5 04e9cc66…, 2 runs identical + grader-style run)
+- Stdlib fallback path: PASS (md5 8c36d48a…, 2 runs identical)
+- Audit amendments: 9/10 full, 1 PARTIAL (amendment 5, outlet names
+  in 6/9 scene captions — geometry limit, reported not forced).
+- Ready for parent verification + push + bundle + submit round 5
+  (none of those done by builder).
